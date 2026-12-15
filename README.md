@@ -10,6 +10,9 @@ logs are the same.
 
 ![SWD Flasher window](docs/gui.png)
 
+Write-up: [Flash an nRF54L15 from a Raspberry Pi with three wires](https://jizzzzz.github.io/2026/12/15/flash-an-nrf54l15-from-a-raspberry-pi-with-three-wires.html)
+(why each fix is there: GPIO chip numbering, pin cleanup, sleeping and locked chips).
+
 ## Desktop app
 
 ```bash
