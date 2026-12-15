@@ -4,6 +4,41 @@ Program an nRF54L15 over SWD using only the Raspberry Pi's GPIO header. No
 J-Link, no DK, no extra probe. This README covers wiring, the Python tool, the
 required OpenOCD build, and troubleshooting.
 
+There is a desktop app and a command line tool. Both do the same things: the app
+runs the command line tool for every action, so its safety checks, GPIO cleanup and
+logs are the same.
+
+![SWD Flasher window](docs/gui.png)
+
+## Desktop app
+
+```bash
+git clone https://github.com/jizzzzz/swd-flasher.git
+cd swd-flasher
+python3 swd_flasher_gui.py            # or: python3 swd_flasher_gui.py app.hex
+./install-desktop.sh                  # optional: adds "SWD Flasher" to the menu
+```
+
+It needs PyQt5 (preinstalled on Raspberry Pi OS; elsewhere `sudo apt install
+python3-pyqt5`) or PySide6, plus the OpenOCD build described below.
+
+- **Firmware:** Browse, pick a recent file, or drop a file on the window. Size,
+  SHA-256 and date are shown; a `.bin` asks for its load address.
+- **Connection:** Raspberry Pi GPIO pins (SWCLK, SWDIO, optional nRESET) or a USB
+  probe (J-Link, CMSIS-DAP, a DK's on-board debugger), with target and board lists
+  read from the installed OpenOCD scripts.
+- **Flash** shows each step (connecting, programming, verifying, resetting).
+  **Identify target** only reads the core ID. **Show command** is a dry run.
+  **Erase all** asks before a mass erase.
+- **Keep retrying until the target wakes:** for boards that sleep in System OFF
+  with the debug port off. It flashes in the first window the chip is awake and
+  stops on the first verified flash, or as soon as the target answers but the
+  flash still fails.
+- **Stop** ends OpenOCD and releases the GPIO pins, the same as Ctrl+C on the
+  command line.
+- Settings are remembered. Logs go to `~/.local/state/swd-flasher/logs`
+  (**Open log folder**, **Open last log**).
+
 Tested: 2026-10-26 on Raspberry Pi (Debian 12, aarch64), target nRF54L15
 (Cortex-M33, DPIDR `0x6ba02477`), OpenOCD `0.12.0+dev` built locally.
 
@@ -24,10 +59,10 @@ Tested: 2026-10-26 on Raspberry Pi (Debian 12, aarch64), target nRF54L15
   `/boot/firmware/config.txt` (`dtparam=spi=on`), disable it or choose other pins
   with `--swclk/--swdio`.
 
-## Quick start
+## Command line quick start
 
 ```bash
-cd ~/swd-flasher
+cd swd-flasher
 
 # 1. environment: OpenOCD, configs, GPIO device, probe visibility
 python3 swd_flasher.py check
@@ -42,7 +77,7 @@ python3 swd_flasher.py probe --gpio-swd
 python3 swd_flasher.py erase --gpio-swd --yes
 
 # 5. flash (verify + reset are on by default)
-python3 swd_flasher.py flash firmware/blinky_nrf54l15dk.hex --gpio-swd --yes
+python3 swd_flasher.py flash app.hex --gpio-swd --yes
 ```
 
 Successful flash output:
@@ -59,8 +94,8 @@ OpenOCD exit code 0 after 1.1s (log: logs/flash_20261026_103157.log)
 flash: OK
 ```
 
-The bundled `firmware/blinky_nrf54l15dk.hex` is Zephyr's blinky built for
-`nrf54l15dk/nrf54l15/cpuapp`. On the DK, LED1 blinks.
+A good first test image is Zephyr's blinky built for `nrf54l15dk/nrf54l15/cpuapp`
+(`west build -b nrf54l15dk/nrf54l15/cpuapp samples/basic/blinky`); on the DK, LED1 blinks.
 
 ## Command reference
 
@@ -170,7 +205,8 @@ Result: `/usr/local/bin/openocd` and `/usr/local/share/openocd/scripts`.
 | verify fails | unstable wiring; shorten leads, check ground, retry |
 | timeout | probe/target hung; power-cycle the target and retry |
 
-Logs: `~/swd-flasher/logs/flash_*.log` and `logs/gpio-swd.cfg`.
+Logs: `logs/flash_*.log` and `logs/gpio-swd.cfg` next to the tool (`--log-dir`
+changes it; the desktop app uses `~/.local/state/swd-flasher/logs`).
 
 ### GPIO cleanup on exit
 
@@ -216,9 +252,13 @@ set the observed logic level.
 
 | Path | Purpose |
 |---|---|
-| `swd_flasher.py` | the CLI |
-| `firmware/` | sample images (blinky for nRF54L15 DK) |
-| `logs/` | generated GPIO config and OpenOCD logs |
+| `swd_flasher.py` | the command line tool |
+| `swd_flasher_gui.py` | the desktop app (PyQt5 or PySide6) |
+| `install-desktop.sh` | adds the app to the desktop menu (`--remove` takes it out) |
+| `flash_when_awake.sh` | command line version of "keep retrying until the target wakes" |
+| `swd_setup.py` | the original read-only probe checker |
+| `test_*.py` | tests (`QT_QPA_PLATFORM=offscreen python3 -m pytest -q`) |
+| `logs/` | generated GPIO config and OpenOCD logs (not in git) |
 | `FLASHING.md` | short usage reference |
 
 The original Phase-1 probe checker `swd_setup.py check` is still available and

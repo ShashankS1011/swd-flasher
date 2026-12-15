@@ -6,7 +6,7 @@ a SWD probe (J-Link, DK's onboard J-Link, or CMSIS-DAP).
 ## Commands
 
 ```bash
-cd ~/swd-flasher
+cd swd-flasher
 
 python3 swd_flasher.py check          # host, tool, config, USB, permissions
 python3 swd_flasher.py list           # available Nordic targets and boards
@@ -40,7 +40,7 @@ logic only, keep wires short, and never connect 5 V.
 
 ```bash
 python3 swd_flasher.py probe --gpio-swd --speed 100
-python3 swd_flasher.py flash firmware/blinky_nrf54l15dk.hex \
+python3 swd_flasher.py flash app.hex \
   --gpio-swd --speed 100 --yes
 ```
 
@@ -64,7 +64,7 @@ enough there. `--speed` overrides the adapter clock (default 1000 kHz), and
 ```text
 app.hex: 184320 bytes, sha256 3f2c1a...
 planned: openocd -f .../target/nordic/nrf54l.cfg -f .../interface/jlink.cfg \
-  -c "adapter speed 1000" -c "init" -c "program {/home/sf-server/app.hex} verify reset exit"
+  -c "adapter speed 1000" -c "init" -c "program {/home/pi/app.hex} verify reset exit"
 ...
 ** Programming Finished **
 ** Verify Started **

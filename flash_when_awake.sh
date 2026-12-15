@@ -2,8 +2,8 @@
 # Flash an nRF54L15 that spends most of its time in System OFF (debug port off).
 # Retries the flash back-to-back; it lands in the first window the chip is awake
 # (USER button press, motion wake, power-up). Stops at the first verified flash.
-# Usage: ./flash_when_awake.sh [hex] [timeout_s]
-HEX=${1:-firmware_jiz/merged.hex}
+# Usage: ./flash_when_awake.sh FILE.hex [timeout_s]
+HEX=${1:?usage: ./flash_when_awake.sh FILE.hex [timeout_s]}
 LIMIT=${2:-300}
 cd "$(dirname "$0")"
 [ -f "$HEX" ] || { echo "no such file: $HEX"; exit 2; }
