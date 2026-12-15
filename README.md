@@ -1,0 +1,225 @@
+# SWD Flasher — Raspberry Pi GPIO
+
+Program an nRF54L15 over SWD using only the Raspberry Pi's GPIO header. No
+J-Link, no DK, no extra probe. This README covers wiring, the Python tool, the
+required OpenOCD build, and troubleshooting.
+
+Tested: 2026-10-26 on Raspberry Pi (Debian 12, aarch64), target nRF54L15
+(Cortex-M33, DPIDR `0x6ba02477`), OpenOCD `0.12.0+dev` built locally.
+
+## Wiring
+
+| Pi physical pin | GPIO | Target signal | Required |
+|---|---|---|---|
+| 23 | GPIO11 | SWCLK | yes |
+| 19 | GPIO10 | SWDIO | yes |
+| 6 | GND | GND | yes |
+| 22 | GPIO25 | nRESET | optional |
+
+- Common ground is mandatory and must be connected first.
+- Power the target from its **own** 3.3 V supply. Do not power it from the Pi.
+- 1.8-3.6 V logic only. Never connect 5 V.
+- Keep the three wires short (<10 cm). Bit-banged SWD is sensitive to long leads.
+- GPIO10/11 are also SPI0 pins on the 40-pin header. If SPI is enabled in
+  `/boot/firmware/config.txt` (`dtparam=spi=on`), disable it or choose other pins
+  with `--swclk/--swdio`.
+
+## Quick start
+
+```bash
+cd ~/swd-flasher
+
+# 1. environment: OpenOCD, configs, GPIO device, probe visibility
+python3 swd_flasher.py check
+
+# 2. installed Nordic targets/boards
+python3 swd_flasher.py list
+
+# 3. identify the target (read-only, halts the core)
+python3 swd_flasher.py probe --gpio-swd
+
+# 4. optional: mass erase/unlock the nRF54L (destructive)
+python3 swd_flasher.py erase --gpio-swd --yes
+
+# 5. flash (verify + reset are on by default)
+python3 swd_flasher.py flash firmware/blinky_nrf54l15dk.hex --gpio-swd --yes
+```
+
+Successful flash output:
+
+```text
+SWD DPIDR 0x6ba02477
+Cortex-M33 r1p0 detected
+** Programming Started **
+** Programming Finished **
+** Verify Started **
+** Verified OK **
+** Resetting Target **
+OpenOCD exit code 0 after 1.1s (log: logs/flash_20261026_103157.log)
+flash: OK
+```
+
+The bundled `firmware/blinky_nrf54l15dk.hex` is Zephyr's blinky built for
+`nrf54l15dk/nrf54l15/cpuapp`. On the DK, LED1 blinks.
+
+## Command reference
+
+```
+swd_flasher.py check
+swd_flasher.py list
+swd_flasher.py probe  [options]
+swd_flasher.py reset  [options]
+swd_flasher.py erase  [options]
+swd_flasher.py flash FILE [options]
+```
+
+| Option | Meaning |
+|---|---|
+| `--gpio-swd` | bit-bang SWD on Pi GPIO (default pins 11/10) |
+| `--swclk N` | SWCLK GPIO number (default 11) |
+| `--swdio N` | SWDIO GPIO number (default 10) |
+| `--srst N` | nRESET GPIO number (optional, e.g. 25) |
+| `--address ADDR` | load address, required for a raw `.bin` |
+| `--verify` / `--no-verify` | verify after programming (default on) |
+| `--reset` / `--no-reset` | reset and run after programming (default on) |
+| `--yes` | required to actually flash |
+| `--dry-run` | print the OpenOCD command, do not flash |
+| `--timeout S` | OpenOCD timeout (default 180 s) |
+| `--log-dir DIR` | where logs and the generated GPIO config go |
+| `--interface`, `--target`, `--board`, `--serial` | J-Link/CMSIS-DAP mode |
+
+Formats: `.hex` and `.elf` carry addresses; `.bin` needs `--address`.
+`.uf2` is rejected.
+
+`erase` performs the nRF54L CTRL-AP ERASEALL operation. It erases RRAM,
+UICR, SICR and RAM, and can remove access-port protection. It requires
+`--yes`; use `--dry-run` to inspect the OpenOCD command first.
+
+Examples:
+
+```bash
+# dry run
+python3 swd_flasher.py flash app.hex --gpio-swd --dry-run
+
+# raw binary at 0x0
+python3 swd_flasher.py flash app.bin --address 0x0 --gpio-swd --yes
+
+# with reset wired on GPIO25
+python3 swd_flasher.py flash app.hex --gpio-swd --srst 25 --yes
+
+# J-Link / DK onboard debugger instead of GPIO
+python3 swd_flasher.py flash app.hex --board nrf54l15-dk --yes
+```
+
+## How it works
+
+For GPIO mode the tool generates `logs/gpio-swd.cfg`:
+
+```tcl
+adapter driver linuxgpiod
+adapter gpio swclk 11 -chip 0
+adapter gpio swdio 10 -chip 0
+transport select swd
+```
+
+and runs, for a flash:
+
+```text
+/usr/local/bin/openocd \
+  -f logs/gpio-swd.cfg \
+  -f /usr/local/share/openocd/scripts/target/nordic/nrf54l.cfg \
+  -c "flash bank nrf54l.nvm nrf54 0x00000000 0 0 0 nrf54l.cpu" \
+  -c "init" \
+  -c "program {firmware.hex} verify reset exit"
+```
+
+The `flash bank` line is required: upstream `nrf54l.cfg` does not declare the
+RRAM bank yet (OpenOCD Gerrit change 8819), so the tool adds it at runtime.
+
+## Why a locally built OpenOCD
+
+The Debian OpenOCD 0.12.0 has no `nrf54` flash driver ("flash driver 'nrf54'
+not found"), and its `nrf54l.cfg` has no flash bank. A local build of OpenOCD
+master provides both `linuxgpiod` and the nRF54 RRAM driver:
+
+```bash
+sudo apt-get install -y build-essential git autoconf automake libtool \
+  pkg-config libusb-1.0-0-dev libgpiod-dev libjim-dev libjaylink-dev
+
+git clone --depth 1 https://github.com/openocd-org/openocd.git ~/openocd-src
+cd ~/openocd-src
+./bootstrap
+./configure --prefix=/usr/local --enable-linuxgpiod --disable-werror
+make -j4
+sudo make install
+```
+
+Result: `/usr/local/bin/openocd` and `/usr/local/share/openocd/scripts`.
+`/usr/local/bin` precedes `/usr/bin`, so the new build is used automatically.
+
+## Troubleshooting
+
+| Symptom | Cause / fix |
+|---|---|
+| `Error connecting DP: cannot read IDR` | target unpowered, no common ground, SWDIO/SWCLK swapped or open |
+| `flash driver 'nrf54' not found` | old OpenOCD in use; check `openocd --version` points to `/usr/local/bin` |
+| `LIBUSB_ERROR_ACCESS` / permission denied | J-Link udev rules; for GPIO, ensure user is in `gpio` group |
+| `Could not open /dev/gpiochip0` | user not in `gpio` group (`sudo usermod -aG gpio $USER`, re-login) |
+| `adapter gpio ...` errors | pins busy (SPI0 on GPIO10/11) or wrong `-chip`; tool passes `-chip 0` |
+| `target not examined` | APPROTECT enabled or target held in reset; check reset wiring |
+| verify fails | unstable wiring; shorten leads, check ground, retry |
+| timeout | probe/target hung; power-cycle the target and retry |
+
+Logs: `~/swd-flasher/logs/flash_*.log` and `logs/gpio-swd.cfg`.
+
+### GPIO cleanup on exit
+
+With `--gpio-swd`, every actual probe, flash, erase or reset run finishes by
+setting SWCLK, SWDIO and the optional `--srst` GPIO to inputs with internal
+pulls disabled. This also runs after an OpenOCD error, timeout, Ctrl+C or
+SIGTERM, after OpenOCD has stopped. The next run configures the pins again.
+Dry runs do not touch the pins.
+
+Cleanup uses `gpioget` from the `gpiod` package (v1 or v2) and needs GPIO
+device permission. It reports an error if cleanup fails; a successful flash
+with failed cleanup returns a nonzero exit code. It does not change the
+target MCU's SWD configuration or disconnect its power. SIGKILL (`kill -9`)
+and power loss cannot run cleanup. Input state after releasing the lines
+depends on the GPIO driver; verify on your Pi after a run with:
+
+```bash
+pinctrl get 10,11
+```
+
+Expect `ip` (input) and `pn` (no pull). Include your reset GPIO if configured,
+or substitute your custom SWD GPIO numbers. External board pulls can still
+set the observed logic level.
+
+## Safety
+
+- Connect GND before SWDIO/SWCLK; disconnect in reverse.
+- Never power the target from the Pi's 3.3 V rail unless its current is known.
+- Never connect 5 V to SWD pins.
+- `probe` halts the core; it does not erase or write.
+- `flash` requires `--yes`; use `--dry-run` first when unsure.
+
+## Known limitations
+
+- Bit-banged SWD has a fixed clock (the driver ignores `--speed`). Flashing an
+  87 KB image took about a second here; larger images take longer.
+- SWO/ITM trace is not available through this path. Use RTT (J-Link) if trace
+  logging is needed.
+- `nrf54l.cfg` in this OpenOCD has no flash bank upstream; the tool adds it.
+- APPROTECT-protected devices need a CTRL-AP erase before SWD works.
+
+## Files
+
+| Path | Purpose |
+|---|---|
+| `swd_flasher.py` | the CLI |
+| `firmware/` | sample images (blinky for nRF54L15 DK) |
+| `logs/` | generated GPIO config and OpenOCD logs |
+| `FLASHING.md` | short usage reference |
+
+The original Phase-1 probe checker `swd_setup.py check` is still available and
+non-destructive.

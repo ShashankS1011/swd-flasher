@@ -1,0 +1,9 @@
+__pycache__/
+*.pyc
+logs/
+# Firmware images stay local (may be private or work builds)
+*.hex
+*.elf
+*.bin
+firmware*/
+.venv/
