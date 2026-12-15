@@ -260,6 +260,11 @@ set the observed logic level.
 | `test_*.py` | tests (`QT_QPA_PLATFORM=offscreen python3 -m pytest -q`) |
 | `logs/` | generated GPIO config and OpenOCD logs (not in git) |
 | `FLASHING.md` | short usage reference |
+| `LICENSE` | MIT licence |
 
 The original Phase-1 probe checker `swd_setup.py check` is still available and
 non-destructive.
+
+## Licence
+
+MIT, see [LICENSE](LICENSE).
