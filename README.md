@@ -71,6 +71,9 @@ Tested: 2026-10-26 on Raspberry Pi (Debian 12, aarch64), target nRF54L15
 ```bash
 cd swd-flasher
 
+# Download the prebuilt nRF54L15 DK blinky image from the latest release
+curl -fLO https://github.com/jizzzzz/swd-flasher/releases/latest/download/blinky_nrf54l15dk.hex
+
 # 1. environment: OpenOCD, configs, GPIO device, probe visibility
 python3 swd_flasher.py check
 
@@ -83,9 +86,15 @@ python3 swd_flasher.py probe --gpio-swd
 # 4. optional: mass erase/unlock the nRF54L (destructive)
 python3 swd_flasher.py erase --gpio-swd --yes
 
-# 5. flash (verify + reset are on by default)
-python3 swd_flasher.py flash app.hex --gpio-swd --yes
+# 5. flash the sample (verify + reset are on by default)
+python3 swd_flasher.py flash blinky_nrf54l15dk.hex --gpio-swd --yes
 ```
+
+The released image is built from Zephyr v4.3.0's `samples/basic/blinky` for
+`nrf54l15dk/nrf54l15/cpuapp`. On the DK, LED1 blinks after flashing. Zephyr's
+blinky sample is licensed under Apache-2.0; see the included firmware notice
+and checksum. New releases publish the image automatically; to add it to an
+existing release, run **Publish nRF54L15 DK blinky** with that release's tag.
 
 Successful flash output:
 
@@ -100,9 +109,6 @@ Cortex-M33 r1p0 detected
 OpenOCD exit code 0 after 1.1s (log: logs/flash_20261026_103157.log)
 flash: OK
 ```
-
-A good first test image is Zephyr's blinky built for `nrf54l15dk/nrf54l15/cpuapp`
-(`west build -b nrf54l15dk/nrf54l15/cpuapp samples/basic/blinky`); on the DK, LED1 blinks.
 
 ## Command reference
 
