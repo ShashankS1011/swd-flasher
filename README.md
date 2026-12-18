@@ -49,6 +49,15 @@ python3-pyqt5`) or PySide6, plus the OpenOCD build described below.
 Tested: 2026-10-26 on Raspberry Pi (Debian 12, aarch64), target nRF54L15
 (Cortex-M33, DPIDR `0x6ba02477`), OpenOCD `0.12.0+dev` built locally.
 
+## Known-working setup
+
+The maintainer has reported this working setup; other Pi models and targets
+have not yet been confirmed ([test reports](https://github.com/jizzzzz/swd-flasher/issues/1)).
+
+| Pi | OS and kernel | Target | Connection | Report |
+|---|---|---|---|---|
+| Raspberry Pi 5 | Raspberry Pi OS (Debian 12), kernel 6.12 | nRF54L15 | GPIO SWD | Working, reported by the maintainer |
+
 ## Wiring
 
 | Pi physical pin | GPIO | Target signal | Required |
