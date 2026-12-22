@@ -13,6 +13,37 @@ logs are the same.
 Write-up: [Flash an nRF54L15 from a Raspberry Pi with three wires](https://jizzzzz.github.io/2026/12/15/flash-an-nrf54l15-from-a-raspberry-pi-with-three-wires.html)
 (why each fix is there: GPIO chip numbering, pin cleanup, sleeping and locked chips).
 
+## Install with pipx
+
+The command-line tool can be installed in an isolated environment with
+[pipx](https://pipx.pypa.io/):
+
+```bash
+sudo apt install pipx openocd
+pipx ensurepath
+pipx install git+https://github.com/jizzzzz/swd-flasher.git
+```
+
+This provides the `swd-flasher` command. Check the host setup with
+`swd-flasher check`, then use `swd-flasher --help` for the available commands.
+
+To install the desktop application and its Qt dependency:
+
+```bash
+pipx install 'git+https://github.com/jizzzzz/swd-flasher.git#egg=swd-flasher[gui]'
+```
+
+Launch it with `swd-flasher-gui`. The GUI requires a graphical desktop session.
+On Raspberry Pi OS, the system-packaged PyQt5 workflow described below remains
+available; pipx installs the supported PySide6 GUI extra.
+
+Both entry points use the same OpenOCD command-line implementation. OpenOCD
+must be installed separately and its scripts/configuration must be discoverable.
+Logs default to `$XDG_STATE_HOME/swd-flasher/logs` (or
+`~/.local/state/swd-flasher/logs`).
+
+Uninstall with `pipx uninstall swd-flasher`.
+
 ## Desktop app
 
 ```bash
@@ -48,6 +79,15 @@ python3-pyqt5`) or PySide6, plus the OpenOCD build described below.
 
 Tested: 2026-10-26 on Raspberry Pi (Debian 12, aarch64), target nRF54L15
 (Cortex-M33, DPIDR `0x6ba02477`), OpenOCD `0.12.0+dev` built locally.
+
+## Known-working setup
+
+The maintainer has reported this working setup; other Pi models and targets
+have not yet been confirmed ([test reports](https://github.com/jizzzzz/swd-flasher/issues/1)).
+
+| Pi | OS and kernel | Target | Connection | Report |
+|---|---|---|---|---|
+| Raspberry Pi 5 | Raspberry Pi OS (Debian 12), kernel 6.12 | nRF54L15 | GPIO SWD | Working, reported by the maintainer |
 
 ## Wiring
 
@@ -109,6 +149,23 @@ Cortex-M33 r1p0 detected
 OpenOCD exit code 0 after 1.1s (log: logs/flash_20261026_103157.log)
 flash: OK
 ```
+
+### First test image (no Zephyr toolchain needed)
+
+To check the wiring before flashing your own firmware, download the prebuilt
+Zephyr blinky for the nRF54L15 DK and flash it:
+
+```bash
+curl -LO https://github.com/jizzzzz/swd-flasher/releases/download/blinky-nrf54l15dk-zephyr-4.5.0/blinky_nrf54l15dk.hex
+echo "02c9bd01154a1676ae4146dbe92789271afcb77d72fbd55ba3ffcb6ae4b9292b  blinky_nrf54l15dk.hex" | sha256sum -c
+python3 swd_flasher.py flash blinky_nrf54l15dk.hex --gpio-swd --yes
+```
+
+After the reset, LED0 (the first green LED) on the DK toggles once a second.
+The image is Zephyr's `samples/basic/blinky` (Apache-2.0), built unchanged from
+Zephyr v4.5.0 with Zephyr SDK 1.0.1. To build it yourself, run
+`tools/build-blinky.sh` (or `west build -b nrf54l15dk/nrf54l15/cpuapp
+samples/basic/blinky`); the same versions give the same SHA-256.
 
 ## Command reference
 
@@ -270,8 +327,10 @@ set the observed logic level.
 | `install-desktop.sh` | adds the app to the desktop menu (`--remove` takes it out) |
 | `flash_when_awake.sh` | command line version of "keep retrying until the target wakes" |
 | `swd_setup.py` | the original read-only probe checker |
+| `tools/build-blinky.sh` | rebuilds the prebuilt nRF54L15 DK blinky test image into `dist/` |
 | `test_*.py` | tests (`QT_QPA_PLATFORM=offscreen python3 -m pytest -q`) |
 | `logs/` | generated GPIO config and OpenOCD logs (not in git) |
+| `dist/` | build output (test image, Python packages; not in git) |
 | `FLASHING.md` | short usage reference |
 | `LICENSE` | MIT licence |
 

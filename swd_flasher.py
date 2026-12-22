@@ -29,10 +29,13 @@ import subprocess
 import sys
 import time
 
+__version__ = "0.2.0"
+
 DEFAULT_INTERFACE = "jlink"
 DEFAULT_TARGET = "nrf54l"
 DEFAULT_SPEED_KHZ = 1000
 DEFAULT_TIMEOUT_S = 180.0
+DEFAULT_LOG_DIR = pathlib.Path(os.environ.get("XDG_STATE_HOME", pathlib.Path.home() / ".local" / "state")) / "swd-flasher" / "logs"
 
 PROBE_VIDS = {
     "1366": "SEGGER J-Link",
@@ -333,6 +336,7 @@ def file_summary(path: pathlib.Path) -> str:
 
 
 def command_check(args: argparse.Namespace) -> int:
+    print(f"swd-flasher {__version__}")
     print("=== host ===")
     print(f"  os:   {platform.system()} {platform.release()}")
     print(f"  arch: {platform.machine()}")
@@ -540,12 +544,17 @@ def add_common(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "--timeout", type=float, default=DEFAULT_TIMEOUT_S, help="seconds"
     )
-    parser.add_argument("--log-dir", default="logs", help="where to write OpenOCD logs")
+    parser.add_argument("--log-dir", default=str(DEFAULT_LOG_DIR), help="where to write OpenOCD logs")
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description="Flash nRF54L15 / SWD firmware with OpenOCD"
+    )
+    parser.add_argument(
+        "--version",
+        action="version",
+        version=f"swd-flasher {__version__}",
     )
     subparsers = parser.add_subparsers(dest="command", required=True)
 
