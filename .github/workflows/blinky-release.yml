@@ -15,6 +15,8 @@ permissions:
 
 jobs:
   build:
+    # Only firmware releases (tags blinky-*) get the image, not the app's own releases.
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.event.release.tag_name, 'blinky-')
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -100,6 +102,17 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ github.event.release.tag_name || inputs.release_tag }}
         run: |
-          gh release upload "$RELEASE_TAG" \
-            blinky_nrf54l15dk.hex NOTICE.txt SHA256SUMS.txt --clobber
+          # Never replace an image people have already checked against a published SHA-256:
+          # if the release has one, this run only verifies that the build reproduces it.
+          built=$(cut -d' ' -f1 SHA256SUMS.txt)
+          if gh release download "$RELEASE_TAG" -p blinky_nrf54l15dk.hex -D published 2>/dev/null; then
+            published=$(sha256sum published/blinky_nrf54l15dk.hex | cut -d' ' -f1)
+            if [ "$built" = "$published" ]; then
+              echo "Reproduced the published image ($built); release left unchanged."
+              exit 0
+            fi
+            echo "::error::Build $built differs from the published image $published; not replacing it."
+            exit 1
+          fi
+          gh release upload "$RELEASE_TAG" blinky_nrf54l15dk.hex NOTICE.txt SHA256SUMS.txt
           gh release edit "$RELEASE_TAG" --notes-file release-notes.md
