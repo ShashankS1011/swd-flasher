@@ -111,7 +111,6 @@ have not yet been confirmed ([test reports](https://github.com/jizzzzz/swd-flash
 ```bash
 cd swd-flasher
 
-
 # 1. environment: OpenOCD, configs, GPIO device, probe visibility
 python3 swd_flasher.py check
 
